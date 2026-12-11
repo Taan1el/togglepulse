@@ -38,7 +38,7 @@ The demo runs entirely in your browser. The same evaluation and validation code 
 
 ![Toggle matrix with flags as rows, environments as columns and the detail drawer](docs/screenshots/01-dashboard.png)
 
-More screenshots: [flag settings with rules and the kill switch](docs/screenshots/02-flag-settings.png), [the evaluation tester with a result](docs/screenshots/03-evaluation-tester.png), [the console at phone width, with each flag stacked over its three environments](docs/screenshots/04-mobile.png).
+More screenshots: [flag settings with rules and the kill switch](docs/screenshots/02-flag-settings.png), [the evaluation tester with a result](docs/screenshots/03-evaluation-tester.png), [the console at phone width, with each flag stacked over its three environments](docs/screenshots/04-mobile.png), [the change history in the drawer after a rollout change and a kill switch](docs/screenshots/05-change-history.png).
 
 ## Features
 
@@ -46,7 +46,8 @@ More screenshots: [flag settings with rules and the kill switch](docs/screenshot
 - **Targeting rules** with the operators `EQUALS`, `NOT_EQUALS`, `IN`, `NOT_IN`, `CONTAINS`, `STARTS_WITH` and `SEMVER_GTE`. Rules are checked in order and the first match decides.
 - **Kill switch** per flag and environment. It forces the flag off and keeps the stored rollout and rules, so releasing it resumes the previous configuration.
 - **Evaluation endpoint** that returns the result, the reason and the bucket, and records each evaluation in an audit table with per-flag counters.
-- **Console** on a dark ground: a command bar to filter flags, a toggle matrix with one row per flag and one column per environment (kill switch toggle, rollout percentage and state in every cell), a pinned group for flags with an engaged kill switch, and a right-side drawer with the rollout slider, the read-only rules table, the kill switch and the evaluation tester.
+- **Change history** for every flag. Creating a flag, changing its rollout, enabled state or kill switch, and deleting it each write a change record in the same transaction as the change, with the value before and after for each field. A request that changes nothing records nothing, and the history of a deleted flag is kept.
+- **Console** on a dark ground: a command bar to filter flags, a toggle matrix with one row per flag and one column per environment (kill switch toggle, rollout percentage and state in every cell), a pinned group for flags with an engaged kill switch, and a right-side drawer with the rollout slider, the read-only rules table, the kill switch, the evaluation tester and the ten latest changes to the selected flag.
 - **GitHub Pages demo** with deterministic sample data.
 
 ## Getting started
@@ -140,15 +141,43 @@ Base path `/api`. Responses are `{ "success": true, "data": ... }` or `{ "succes
 | `PATCH` | `/api/flags/:key/rollout` | Update `rolloutPercentage`, `enabled` or `killSwitchActive` for an `environment` |
 | `POST` | `/api/flags/:key/killswitch` | Body `{ "environment": "production", "active": true }` |
 | `POST` | `/api/flags/:key/evaluate` | Body `{ "environment": "production", "context": { "userId": "u1", "attributes": { "country": "EE" } } }` |
-| `DELETE` | `/api/flags/:key` | Delete a flag and its audit rows |
+| `DELETE` | `/api/flags/:key` | Delete a flag and its evaluation audit rows; its change history is kept |
 | `GET` | `/api/flags/:key/stats` | Counts of evaluations, true results and kill switch results |
 | `GET` | `/api/audits` | Recent evaluations, optionally `?flagKey=` and `?limit=` (default 50, at most 500) |
+| `GET` | `/api/changes` | Configuration changes, newest first, optionally `?flagKey=` and `?limit=` (a whole number from 1 to 500, default 50; anything else is a 400) |
 
 ### Creating a flag
 
 `key` and `name` are required. The key is trimmed, lowercased, and every character other than letters, digits, `_` and `-` becomes `_`. `tags` must be an array. `environments` may contain `production`, `staging` and `development` objects with `enabled`, `killSwitchActive` (booleans), `rolloutPercentage` (a finite number from 0 to 100, fractions allowed) and `rules`. Each rule needs a unique string `id`, an `attribute`, an `operator` from the list above, an array of string `values` and a boolean `serveValue`. Omitted fields default to enabled, kill switch off, no rules, and 0% in production and 100% in staging and development. The rollout endpoint clamps percentages to 0 to 100 instead of rejecting them, and only accepts the three environment names.
 
 Rules can only be set when a flag is created. There is no endpoint or console control for editing them afterwards.
+
+### Change history
+
+`GET /api/changes?flagKey=checkout_v2&limit=2` returns records like these. `action` is `created`, `updated` or `deleted`; `environment` and `changes` are filled for updates only, and `changes` lists `enabled`, `killSwitchActive` and `rolloutPercentage` in that order when they changed. A clamped rollout is recorded as the value that was stored.
+
+```json
+[
+  {
+    "id": "chg_4f1c2a9b7d03",
+    "flagKey": "checkout_v2",
+    "action": "updated",
+    "environment": "production",
+    "changes": [{ "field": "rolloutPercentage", "from": 35, "to": 60 }],
+    "timestamp": "2026-12-11T11:13:05.214Z"
+  },
+  {
+    "id": "chg_9a03b6e1c254",
+    "flagKey": "checkout_v2",
+    "action": "created",
+    "environment": null,
+    "changes": [],
+    "timestamp": "2026-10-01T08:56:00.000Z"
+  }
+]
+```
+
+The Pages demo keeps the same records in memory, starting with one `created` record per sample flag.
 
 ### Errors
 
@@ -165,8 +194,8 @@ Rules can only be set when a flag is created. There is no endpoint or console co
 npm test
 ```
 
-- Server (Vitest and supertest, in-memory SQLite): routes, validation, error contract, rule operators, evaluation precedence, kill switch behavior, bucketing against `node:crypto`, and the rollout superset property.
-- Client (Vitest and Testing Library): the console flows (matrix, environment cells, filter, rollout, kill switch, tester, create and delete) against a mocked `fetch`, the demo data layer, the demo bar, and the count helper.
+- Server (Vitest and supertest, in-memory SQLite): routes, validation, error contract, rule operators, evaluation precedence, kill switch behavior, change records for every write and the `/api/changes` limit rules, bucketing against `node:crypto`, and the rollout superset property.
+- Client (Vitest and Testing Library): the console flows (matrix, environment cells, filter, rollout, kill switch, tester, change history, create and delete) against a mocked `fetch`, the demo data layer and its change history, the demo bar, and the count helper.
 - Accessibility: the client suite also runs automated axe checks (WCAG 2 A and AA rules) on the flag matrix, the detail drawer and the new flag dialog. jsdom cannot compute colors, so color contrast is checked outside the test suite.
 
 No test waits on real timers.
@@ -191,7 +220,7 @@ The image builds the server and the client, runs as the unprivileged `node` user
 - There is no authentication. Anyone who can reach the API can change flags, so run it behind your own access control.
 - It is a single-node service backed by one SQLite file. Running several instances would need a shared database.
 - Every evaluation writes an audit row and the table is never pruned.
-- Configuration changes (rollout, kill switch, create, delete) are not recorded in the audit trail; only evaluations are.
+- Change records cover creating and deleting a flag and its rollout, enabled state and kill switch. They do not say who made a change, because there is no authentication, and like evaluation audit rows they are never pruned.
 - Clients are not notified of changes. Each evaluation reads the current stored configuration.
 - Evaluation latency has not been measured, so no figure is claimed.
 - The demo keeps its data in memory only.
@@ -200,7 +229,8 @@ The image builds the server and the client, runs as the unprivileged `node` user
 
 - Edit targeting rules in the API and the console.
 - API keys for write requests.
-- Record configuration changes in the audit trail and prune old audit rows.
+- Prune old evaluation audit rows and change records.
+- Record who made each configuration change once write requests need an API key.
 - Client libraries for evaluating flags from application code.
 
 ## License

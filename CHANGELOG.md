@@ -27,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `GET /api/changes` lists configuration changes, newest first, with optional `flagKey` and `limit` (1 to 500). Creating a flag, changing its rollout, enabled state or kill switch, and deleting it each record the fields that changed with the value before and after. A request that changes nothing records nothing, and a deleted flag keeps its history. The Pages demo records the same changes.
+- The console drawer shows the ten latest changes to the selected flag, newest first, and reloads them after each change.
 - A test that checks every sideways scrolling table wrapper can be focused with the keyboard and has a name, so keyboard users can always scroll tables.
 - Automated accessibility tests for the flag matrix, the detail drawer and the new flag dialog, using axe with the WCAG 2 A and AA rules. A test also checks that each kill switch is named by its flag and environment.
 
