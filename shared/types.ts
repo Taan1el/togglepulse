@@ -75,3 +75,23 @@ export interface ApiResponse<T> {
   data?: T;
   error?: string;
 }
+
+export type ChangeAction = 'created' | 'updated' | 'deleted';
+
+export type ChangedField = 'enabled' | 'killSwitchActive' | 'rolloutPercentage';
+
+export interface FieldChange {
+  field: ChangedField;
+  from: boolean | number;
+  to: boolean | number;
+}
+
+export interface FlagChange {
+  id: string;
+  flagKey: string;
+  action: ChangeAction;
+  // Set for updates; null when the change covers the whole flag (created, deleted).
+  environment: string | null;
+  changes: FieldChange[];
+  timestamp: string;
+}

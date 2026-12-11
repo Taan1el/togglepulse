@@ -3,6 +3,7 @@ import type {
   FeatureFlag,
   EnvironmentConfig,
   FlagStats,
+  FlagChange,
 } from '../../../shared/types.js';
 
 export class FlagRepository {
@@ -130,6 +131,57 @@ export class FlagRepository {
       result: r.result === 1,
       reason: r.reason,
       context: JSON.parse(r.context_json || '{}'),
+      timestamp: r.timestamp,
+    }));
+  }
+
+  // Runs fn in one transaction so a flag write and its change record land together.
+  transaction<T>(fn: () => T): T {
+    this.db.exec('BEGIN');
+    try {
+      const result = fn();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  recordChange(change: FlagChange): void {
+    this.db
+      .prepare(`
+        INSERT INTO flag_changes (id, flag_key, action, environment, changes_json, timestamp)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        change.id,
+        change.flagKey,
+        change.action,
+        change.environment,
+        JSON.stringify(change.changes),
+        change.timestamp
+      );
+  }
+
+  // Newest first. rowid breaks ties between changes made in the same millisecond.
+  getRecentChanges(flagKey: string | undefined, limit: number): FlagChange[] {
+    let sql = 'SELECT * FROM flag_changes';
+    const params: (string | number)[] = [];
+    if (flagKey) {
+      sql += ' WHERE flag_key = ?';
+      params.push(flagKey);
+    }
+    sql += ' ORDER BY timestamp DESC, rowid DESC LIMIT ?';
+    params.push(limit);
+
+    const rows = this.db.prepare(sql).all(...params) as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      flagKey: r.flag_key,
+      action: r.action,
+      environment: r.environment ?? null,
+      changes: JSON.parse(r.changes_json || '[]'),
       timestamp: r.timestamp,
     }));
   }

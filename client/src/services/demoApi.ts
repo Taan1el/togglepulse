@@ -8,16 +8,41 @@ import type {
   EvaluationContext,
   EvaluationResult,
   FeatureFlag,
+  FieldChange,
+  FlagChange,
+  ChangeAction,
   UpdateRolloutPayload,
 } from '../../../shared/types.js';
 import { ENVIRONMENTS, defaultEnvironments, evaluateFlag as evaluate } from '../../../shared/evaluate.js';
 import { validateCreateFlagPayload, ValidationError } from '../../../shared/validate.js';
+import { diffEnvironment, parseChangeLimit } from '../../../shared/changes.js';
 import { SAMPLE_EVALUATIONS, SAMPLE_FLAGS } from '../../../shared/sample-flags.js';
 
 // Fixed so the sample data is identical on every load.
 const SAMPLE_TIME = new Date('2026-10-01T09:00:00.000Z');
 
 let flags = new Map<string, FeatureFlag>();
+// Oldest first, like rows inserted into the server's flag_changes table.
+let changeLog: FlagChange[] = [];
+let changeCounter = 0;
+
+function recordChange(
+  flagKey: string,
+  action: ChangeAction,
+  environment: string | null,
+  changes: FieldChange[],
+  at: Date
+): void {
+  changeCounter += 1;
+  changeLog.push({
+    id: `chg_${changeCounter.toString(16).padStart(12, '0')}`,
+    flagKey,
+    action,
+    environment,
+    changes,
+    timestamp: at.toISOString(),
+  });
+}
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -45,9 +70,13 @@ function buildFlag(payload: CreateFlagPayload, now: Date): FeatureFlag {
 
 export function resetDemoData(): void {
   flags = new Map();
+  changeLog = [];
+  changeCounter = 0;
   SAMPLE_FLAGS.forEach((sample, index) => {
-    const flag = buildFlag(sample, new Date(SAMPLE_TIME.getTime() - (SAMPLE_FLAGS.length - index) * 60_000));
+    const createdAt = new Date(SAMPLE_TIME.getTime() - (SAMPLE_FLAGS.length - index) * 60_000);
+    const flag = buildFlag(sample, createdAt);
     flags.set(flag.key, flag);
+    recordChange(flag.key, 'created', null, [], createdAt);
   });
   for (const sample of SAMPLE_EVALUATIONS) {
     const flag = flags.get(sample.flagKey);
@@ -76,8 +105,10 @@ export async function fetchFlagByKey(key: string): Promise<FeatureFlag> {
 export async function createFlag(payload: CreateFlagPayload): Promise<FeatureFlag> {
   const { key } = validateCreateFlagPayload(payload);
   if (flags.has(key)) throw new ValidationError(`Flag with key "${key}" already exists`);
-  const flag = buildFlag(payload, new Date());
+  const now = new Date();
+  const flag = buildFlag(payload, now);
   flags.set(flag.key, flag);
+  recordChange(flag.key, 'created', null, [], now);
   return clone(flag);
 }
 
@@ -88,6 +119,7 @@ export async function updateRollout(key: string, payload: UpdateRolloutPayload):
     throw new ValidationError(`environment must be one of ${ENVIRONMENTS.join(', ')}`);
   }
   const current = flag.environments[environment];
+  const before = { ...current };
   if (payload.rolloutPercentage !== undefined) {
     if (typeof payload.rolloutPercentage !== 'number' || !Number.isFinite(payload.rolloutPercentage)) {
       throw new ValidationError('rolloutPercentage must be a finite number between 0 and 100');
@@ -96,7 +128,10 @@ export async function updateRollout(key: string, payload: UpdateRolloutPayload):
   }
   if (payload.enabled !== undefined) current.enabled = payload.enabled;
   if (payload.killSwitchActive !== undefined) current.killSwitchActive = payload.killSwitchActive;
-  flag.updatedAt = new Date().toISOString();
+  const now = new Date();
+  flag.updatedAt = now.toISOString();
+  const changes = diffEnvironment(before, current);
+  if (changes.length > 0) recordChange(key, 'updated', environment, changes, now);
   return clone(flag);
 }
 
@@ -118,5 +153,12 @@ export async function evaluateFlag(
 }
 
 export async function deleteFlag(key: string): Promise<void> {
-  flags.delete(key);
+  if (flags.delete(key)) recordChange(key, 'deleted', null, [], new Date());
+}
+
+// Same rules as GET /api/changes: newest first, optional flag filter, limit 1 to 500.
+export async function fetchChanges(flagKey?: string, limit?: number): Promise<FlagChange[]> {
+  const max = parseChangeLimit(limit);
+  const matching = flagKey ? changeLog.filter((change) => change.flagKey === flagKey) : changeLog;
+  return clone(matching.slice(-max).reverse());
 }

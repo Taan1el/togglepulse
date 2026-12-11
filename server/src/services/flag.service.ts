@@ -6,12 +6,32 @@ import type {
   EvaluationContext,
   EvaluationResult,
   FlagStats,
+  FlagChange,
+  ChangeAction,
+  FieldChange,
 } from '../../../shared/types.js';
 import { FlagRepository } from '../repositories/flag.repository.js';
 import { EvaluationEngine } from './evaluation-engine.js';
 import { ValidationError, NotFoundError } from '../errors.js';
 import { ENVIRONMENTS, defaultEnvironments } from '../../../shared/evaluate.js';
 import { validateCreateFlagPayload } from '../../../shared/validate.js';
+import { diffEnvironment } from '../../../shared/changes.js';
+
+function changeRecord(
+  flagKey: string,
+  action: ChangeAction,
+  environment: string | null,
+  changes: FieldChange[]
+): FlagChange {
+  return {
+    id: `chg_${crypto.randomBytes(6).toString('hex')}`,
+    flagKey,
+    action,
+    environment,
+    changes,
+    timestamp: new Date().toISOString(),
+  };
+}
 
 export class FlagService {
   constructor(
@@ -46,7 +66,10 @@ export class FlagService {
       updatedAt: now,
     };
 
-    this.flagRepo.createFlag(flag);
+    this.flagRepo.transaction(() => {
+      this.flagRepo.createFlag(flag);
+      this.flagRepo.recordChange(changeRecord(flag.key, 'created', null, []));
+    });
     return flag;
   }
 
@@ -100,8 +123,13 @@ export class FlagService {
           : currentEnv.killSwitchActive,
     };
 
+    const changes = diffEnvironment(currentEnv, updatedEnv);
     flag.environments[env] = updatedEnv;
-    this.flagRepo.updateFlagEnvironments(key, flag.environments);
+    this.flagRepo.transaction(() => {
+      this.flagRepo.updateFlagEnvironments(key, flag.environments);
+      // A request that leaves every value as it was is not a change worth recording.
+      if (changes.length > 0) this.flagRepo.recordChange(changeRecord(key, 'updated', env, changes));
+    });
 
     return this.flagRepo.getFlagByKey(key)!;
   }
@@ -142,7 +170,15 @@ export class FlagService {
   }
 
   deleteFlag(key: string): boolean {
-    return this.flagRepo.deleteFlag(key);
+    return this.flagRepo.transaction(() => {
+      const deleted = this.flagRepo.deleteFlag(key);
+      if (deleted) this.flagRepo.recordChange(changeRecord(key, 'deleted', null, []));
+      return deleted;
+    });
+  }
+
+  getRecentChanges(flagKey: string | undefined, limit: number): FlagChange[] {
+    return this.flagRepo.getRecentChanges(flagKey, limit);
   }
 
   getRecentAudits(flagKey?: string, limit = 50): any[] {

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { FlagService } from '../services/flag.service.js';
 import { ValidationError, NotFoundError } from '../errors.js';
+import { parseChangeLimit } from '../../../shared/changes.js';
 
 export class FlagController {
   constructor(private flagService: FlagService) {}
@@ -121,6 +122,20 @@ export class FlagController {
       res.json({ success: true, data: audits });
     } catch (err) {
       this.handleError(err, res, 'Failed to get audits');
+    }
+  };
+
+  getChanges = (req: Request, res: Response): void => {
+    try {
+      const rawKey = req.query.flagKey;
+      if (rawKey !== undefined && typeof rawKey !== 'string') {
+        throw new ValidationError('flagKey must be a single value');
+      }
+      const limit = parseChangeLimit(req.query.limit);
+      const changes = this.flagService.getRecentChanges(rawKey || undefined, limit);
+      res.json({ success: true, data: changes });
+    } catch (err) {
+      this.handleError(err, res, 'Failed to get changes');
     }
   };
 

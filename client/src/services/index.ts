@@ -17,6 +17,7 @@ export const toggleKillSwitch: typeof realApi.toggleKillSwitch = (key, env, acti
   impl().toggleKillSwitch(key, env, active);
 export const evaluateFlag: typeof realApi.evaluateFlag = (key, env, context) => impl().evaluateFlag(key, env, context);
 export const deleteFlag: typeof realApi.deleteFlag = (key) => impl().deleteFlag(key);
+export const fetchChanges: typeof realApi.fetchChanges = (key, limit) => impl().fetchChanges(key, limit);
 
 // Only meaningful in demo mode; the demo banner is the only caller.
 export const resetDemoData = demoApi.resetDemoData;

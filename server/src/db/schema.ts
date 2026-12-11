@@ -25,8 +25,20 @@ export function initializeSchema(db: DatabaseSync): void {
       FOREIGN KEY(flag_key) REFERENCES feature_flags(key) ON DELETE CASCADE
     );
 
+    -- No foreign key: the history of a deleted flag is kept.
+    CREATE TABLE IF NOT EXISTS flag_changes (
+      id TEXT PRIMARY KEY,
+      flag_key TEXT NOT NULL,
+      action TEXT NOT NULL,
+      environment TEXT,
+      changes_json TEXT NOT NULL,
+      timestamp TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_flags_updated ON feature_flags(updated_at);
     CREATE INDEX IF NOT EXISTS idx_audits_flag_key ON evaluation_audits(flag_key);
     CREATE INDEX IF NOT EXISTS idx_audits_timestamp ON evaluation_audits(timestamp);
+    CREATE INDEX IF NOT EXISTS idx_changes_flag_key ON flag_changes(flag_key);
+    CREATE INDEX IF NOT EXISTS idx_changes_timestamp ON flag_changes(timestamp);
   `);
 }

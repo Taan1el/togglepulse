@@ -14,6 +14,7 @@ export function createApiRouter(controller: FlagController): Router {
   router.delete('/flags/:key', controller.deleteFlag);
   router.get('/flags/:key/stats', controller.getStats);
   router.get('/audits', controller.getAudits);
+  router.get('/changes', controller.getChanges);
 
   return router;
 }

@@ -5,6 +5,7 @@ import type {
   EvaluationContext,
   EvaluationResult,
   FlagStats,
+  FlagChange,
   ApiResponse,
 } from '../../../shared/types.js';
 
@@ -96,4 +97,15 @@ export async function deleteFlag(key: string): Promise<void> {
   const res = await fetch(`${API_BASE}/flags/${key}`, { method: 'DELETE' });
   const json: ApiResponse<{ deleted: boolean }> = await res.json();
   if (!json.success) throw new Error(json.error || 'Failed to delete flag');
+}
+
+export async function fetchChanges(flagKey?: string, limit?: number): Promise<FlagChange[]> {
+  const params = new URLSearchParams();
+  if (flagKey) params.set('flagKey', flagKey);
+  if (limit !== undefined) params.set('limit', String(limit));
+  const query = params.toString();
+  const res = await fetch(`${API_BASE}/changes${query ? `?${query}` : ''}`);
+  const json: ApiResponse<FlagChange[]> = await res.json();
+  if (!json.success || !json.data) throw new Error(json.error || 'Failed to fetch changes');
+  return json.data;
 }
