@@ -47,10 +47,20 @@ const evalResult = {
 
 type Call = { url: string; method: string; body: any };
 
-function installFetch(flags = [makeFlag(), secondFlag()]) {
+function installFetch(flags = [makeFlag(), secondFlag()], options: { changesFail?: boolean } = {}) {
   const calls: Call[] = [];
   const state = new Map(flags.map((f) => [f.key, structuredClone(f)]));
   const ok = (data: unknown) => Promise.resolve({ json: () => Promise.resolve({ success: true, data }) });
+  // Oldest first, like the server's change table.
+  const changes: any[] = flags.map((f, i) => ({
+    id: `chg_${i}`, flagKey: f.key, action: 'created', environment: null, changes: [], timestamp: f.createdAt,
+  }));
+  let tick = 0;
+  const recordUpdate = (flag: any, environment: string, field: string, from: unknown, to: unknown) => {
+    tick += 1;
+    flag.updatedAt = `2026-09-10T13:00:${String(tick).padStart(2, '0')}Z`;
+    changes.push({ id: `chg_u${tick}`, flagKey: flag.key, action: 'updated', environment, changes: [{ field, from, to }], timestamp: flag.updatedAt });
+  };
 
   vi.stubGlobal(
     'fetch',
@@ -59,6 +69,13 @@ function installFetch(flags = [makeFlag(), secondFlag()]) {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ url, method, body });
       const path = url.replace('/api', '');
+      if (path.startsWith('/changes')) {
+        if (options.changesFail) return Promise.resolve({ json: () => Promise.resolve({ success: false, error: 'boom' }) });
+        const params = new URLSearchParams(path.split('?')[1] ?? '');
+        const key = params.get('flagKey');
+        const limit = Number(params.get('limit') ?? 50);
+        return ok(changes.filter((c) => !key || c.flagKey === key).reverse().slice(0, limit));
+      }
       if (path === '/flags' && method === 'GET') return ok([...state.values()]);
       if (path === '/flags' && method === 'POST') {
         const created = { ...makeFlag(), key: body.key, name: body.name, evaluationCount: 0 };
@@ -72,12 +89,15 @@ function installFetch(flags = [makeFlag(), secondFlag()]) {
         if (match[2] === '/evaluate') return ok({ ...evalResult, flagKey: flag.key, environment: body.environment });
         if (match[2] === '/rollout') {
           const env = (flag.environments as any)[body.environment];
+          recordUpdate(flag, body.environment, 'rolloutPercentage', env.rolloutPercentage, body.rolloutPercentage);
           env.rolloutPercentage = body.rolloutPercentage;
-          return ok(flag);
+          return ok(structuredClone(flag));
         }
         if (match[2] === '/killswitch') {
-          (flag.environments as any)[body.environment].killSwitchActive = body.active;
-          return ok(flag);
+          const env = (flag.environments as any)[body.environment];
+          recordUpdate(flag, body.environment, 'killSwitchActive', env.killSwitchActive, body.active);
+          env.killSwitchActive = body.active;
+          return ok(structuredClone(flag));
         }
         if (method === 'DELETE') {
           state.delete(flag.key);
@@ -316,6 +336,39 @@ describe('TogglePulse console', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/flags/checkout_v2')).toBe(true));
     await waitFor(() => expect(screen.queryByRole('button', { name: /One-click checkout/ })).not.toBeInTheDocument());
     expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('lists the change history of the selected flag, newest first', async () => {
+    installFetch();
+    render(<App />);
+    const history = await screen.findByRole('region', { name: 'Change history' });
+    const items = await within(history).findAllByRole('listitem');
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveTextContent('2026-09-10 12:00 UTCFlag created');
+    expect(within(items[0]).getByText('2026-09-10 12:00 UTC')).toHaveAttribute('datetime', '2026-09-10T12:00:00Z');
+  });
+
+  it('reloads the change history after a rollout or kill switch change', async () => {
+    const user = userEvent.setup();
+    const calls = installFetch();
+    render(<App />);
+    await screen.findByText('Currently 40% of users get this flag on.');
+    fireEvent.change(screen.getByLabelText('Rollout percentage'), { target: { value: '55' } });
+    await user.click(screen.getByRole('button', { name: 'Apply rollout' }));
+    const history = screen.getByRole('region', { name: 'Change history' });
+    expect(await within(history).findByText('production: rollout 40% to 55%')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Trigger kill switch' }));
+    await waitFor(() => expect(within(history).getAllByRole('listitem')).toHaveLength(3));
+    expect(within(history).getAllByRole('listitem')[0]).toHaveTextContent('production: kill switch triggered');
+    const historyCalls = calls.filter((c) => c.url.startsWith('/api/changes'));
+    expect(historyCalls.every((c) => c.url === '/api/changes?flagKey=checkout_v2&limit=10')).toBe(true);
+  });
+
+  it('says so when the change history cannot be loaded', async () => {
+    installFetch(undefined, { changesFail: true });
+    render(<App />);
+    expect(await screen.findByText('The change history could not be loaded.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'checkout_v2 in production' })).toBeInTheDocument();
   });
 
   it('shows a readable error when flags cannot be loaded', async () => {

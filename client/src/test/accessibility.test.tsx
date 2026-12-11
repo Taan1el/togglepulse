@@ -34,11 +34,15 @@ const makeFlag = () => ({
 
 function installFetch() {
   const flags = [makeFlag(), { ...makeFlag(), key: 'dark_theme', name: 'Dark theme', tags: ['ui'], evaluationCount: 1 }];
+  const changes = [
+    { id: 'chg_2', flagKey: 'checkout_v2', action: 'updated', environment: 'staging', changes: [{ field: 'killSwitchActive', from: false, to: true }], timestamp: '2026-09-10T12:05:00Z' },
+    { id: 'chg_1', flagKey: 'checkout_v2', action: 'created', environment: null, changes: [], timestamp: '2026-09-10T12:00:00Z' },
+  ];
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) =>
       Promise.resolve({
-        json: () => Promise.resolve({ success: true, data: url === '/api/flags' ? flags : (flags.find((f) => url === `/api/flags/${f.key}`) ?? {}) }),
+        json: () => Promise.resolve({ success: true, data: url.startsWith('/api/changes') ? changes : url === '/api/flags' ? flags : (flags.find((f) => url === `/api/flags/${f.key}`) ?? {}) }),
       })
     )
   );
@@ -72,6 +76,7 @@ describe('accessibility', () => {
     await screen.findByText('One-click checkout');
     await user.click(screen.getByRole('button', { name: /Open checkout_v2 in staging/ }));
     await screen.findByRole('heading', { name: 'checkout_v2 in staging' });
+    await screen.findByText('staging: kill switch triggered');
     expect(await axe(container)).toHaveNoViolations();
   });
 

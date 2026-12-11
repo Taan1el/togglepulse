@@ -106,6 +106,6 @@ export async function fetchChanges(flagKey?: string, limit?: number): Promise<Fl
   const query = params.toString();
   const res = await fetch(`${API_BASE}/changes${query ? `?${query}` : ''}`);
   const json: ApiResponse<FlagChange[]> = await res.json();
-  if (!json.success || !json.data) throw new Error(json.error || 'Failed to fetch changes');
+  if (!json.success || !Array.isArray(json.data)) throw new Error(json.error || 'Failed to fetch changes');
   return json.data;
 }

@@ -44,7 +44,7 @@ describe('scrollable regions', () => {
       'fetch',
       vi.fn((url: string) =>
         Promise.resolve({
-          json: () => Promise.resolve({ success: true, data: url === '/api/flags' ? flags : flags[0] }),
+          json: () => Promise.resolve({ success: true, data: url === '/api/flags' ? flags : url.startsWith('/api/changes') ? [] : flags[0] }),
         })
       )
     );

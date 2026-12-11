@@ -13,6 +13,7 @@ import { Header } from './components/Header.js';
 import { FlagMatrix } from './components/FlagMatrix.js';
 import { FlagEditor } from './components/FlagEditor.js';
 import { EvaluationTester } from './components/EvaluationTester.js';
+import { ChangeHistory } from './components/ChangeHistory.js';
 import { CreateFlagDialog } from './components/CreateFlagDialog.js';
 
 export const App: React.FC = () => {
@@ -166,6 +167,8 @@ export const App: React.FC = () => {
             />
 
             <EvaluationTester flag={selectedFlag} environment={currentEnv} />
+
+            <ChangeHistory flagKey={selectedFlag?.key ?? null} version={selectedFlag?.updatedAt} />
           </aside>
         </div>
       </main>

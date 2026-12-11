@@ -270,6 +270,13 @@ tbody.pinned .group-row th { color: var(--ink); }
 .badge { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.15rem 0.55rem; border: 1px solid var(--rule-strong); border-radius: 999px; font-size: 12px; white-space: nowrap; }
 .result-empty { margin-top: 1rem; color: var(--ink-2); font-size: 14px; }
 
+/* Change history (inside the drawer) */
+.change-list { list-style: none; margin: 1rem 0 0; padding: 0; border-top: 1px solid var(--rule); }
+.change-list li { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.6rem 0; border-bottom: 1px solid var(--rule); }
+.change-time { font-size: 12px; color: var(--ink-2); }
+.change-text { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.history-alert { margin: 1rem 0 0; }
+
 .empty-state { padding: 1.5rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface); color: var(--ink-2); font-size: 14px; }
 .drawer .empty-state { border: none; padding: 0; background: none; }
 
