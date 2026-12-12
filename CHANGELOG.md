@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+## [1.2.0] - 2026-12-12
+
+### Added
+- `GET /api/changes` lists configuration changes, newest first, with optional `flagKey` and `limit` (1 to 500). Creating a flag, changing its rollout, enabled state or kill switch, and deleting it each record the fields that changed with the value before and after. A request that changes nothing records nothing, and a deleted flag keeps its history. The Pages demo records the same changes.
+- The console drawer shows the ten latest changes to the selected flag, newest first, and reloads them after each change.
+
 ## [1.1.2] - 2026-11-17
 
 ### Fixed
@@ -24,11 +32,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Downloads keep the file URL alive for ten seconds instead of releasing it immediately.
 - The browser storage message names TogglePulse.
 
-## [Unreleased]
+## [1.1.0] - 2026-10-31
 
 ### Added
-- `GET /api/changes` lists configuration changes, newest first, with optional `flagKey` and `limit` (1 to 500). Creating a flag, changing its rollout, enabled state or kill switch, and deleting it each record the fields that changed with the value before and after. A request that changes nothing records nothing, and a deleted flag keeps its history. The Pages demo records the same changes.
-- The console drawer shows the ten latest changes to the selected flag, newest first, and reloads them after each change.
 - A test that checks every sideways scrolling table wrapper can be focused with the keyboard and has a name, so keyboard users can always scroll tables.
 - Automated accessibility tests for the flag matrix, the detail drawer and the new flag dialog, using axe with the WCAG 2 A and AA rules. A test also checks that each kill switch is named by its flag and environment.
 
