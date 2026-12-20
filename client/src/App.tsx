@@ -15,6 +15,7 @@ import { FlagEditor } from './components/FlagEditor.js';
 import { EvaluationTester } from './components/EvaluationTester.js';
 import { ChangeHistory } from './components/ChangeHistory.js';
 import { CreateFlagDialog } from './components/CreateFlagDialog.js';
+import { APP_VERSION } from './version.js';
 
 export const App: React.FC = () => {
   const [flags, setFlags] = useState<FeatureFlag[]>([]);
@@ -28,6 +29,11 @@ export const App: React.FC = () => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // The delete button disappears with the flag, so focus moves to the flag list heading.
+  const [listFocus, setListFocus] = useState(0);
+  useEffect(() => {
+    if (listFocus > 0) document.getElementById('flags-heading')?.focus();
+  }, [listFocus]);
   const closeCreate = useCallback(() => setIsCreateOpen(false), []);
 
   const loadFlags = useCallback(async () => {
@@ -123,6 +129,7 @@ export const App: React.FC = () => {
       setSelectedKey(null);
       setSelectedFlag(null);
       loadFlags();
+      setListFocus((count) => count + 1);
     } catch (err) {
       console.error('Delete flag failed:', err);
       setError('The flag was not deleted.');
@@ -174,7 +181,7 @@ export const App: React.FC = () => {
       </main>
 
       <footer className="app-footer">
-        <span>TogglePulse 1.0.0, MIT license</span>
+        <span>TogglePulse {APP_VERSION}, MIT license</span>
         <a href="https://github.com/Taan1el/togglepulse" target="_blank" rel="noreferrer">
           Source on GitHub
         </a>

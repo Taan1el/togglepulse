@@ -126,7 +126,7 @@ export const FlagMatrix: React.FC<FlagMatrixProps> = ({
 
   return (
     <section aria-labelledby="flags-heading" className="matrix-section">
-      <h2 className="sr-only" id="flags-heading">Flag matrix</h2>
+      <h2 className="sr-only" id="flags-heading" tabIndex={-1}>Flag matrix</h2>
 
       {loading && flags.length === 0 ? (
         <p className="empty-state">Loading flags.</p>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { createFlag } from '../services/index.js';
+import { ErrorSummary, keyAndNameProblems, type Problem } from './ErrorSummary.js';
 
 interface CreateFlagDialogProps {
   isOpen: boolean;
@@ -15,12 +16,21 @@ export const CreateFlagDialog: React.FC<CreateFlagDialogProps> = ({ isOpen, onCl
   const [tags, setTags] = useState('canary, rollout');
   const [rolloutPercentage, setRolloutPercentage] = useState(10);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [problems, setProblems] = useState<Problem[]>([]);
   const keyRef = useRef<HTMLInputElement>(null);
+
+  // Focus starts in the form and goes back to the control that opened it when the dialog closes.
+  useEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    keyRef.current?.focus();
+    return () => { if (opener?.isConnected) opener.focus(); };
+  }, [isOpen]);
+
+  useEffect(() => { if (!isOpen) setProblems([]); }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
-    keyRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -32,14 +42,15 @@ export const CreateFlagDialog: React.FC<CreateFlagDialogProps> = ({ isOpen, onCl
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!key.trim() || !name.trim()) {
-      setError('Key and name are required');
+    const found = keyAndNameProblems(key, name);
+    if (found.length > 0) {
+      setProblems(found);
       return;
     }
 
     try {
       setLoading(true);
-      setError(null);
+      setProblems([]);
       const tagArray = tags.split(',').map((t) => t.trim()).filter(Boolean);
       const newFlag = await createFlag({
         key,
@@ -51,7 +62,8 @@ export const CreateFlagDialog: React.FC<CreateFlagDialogProps> = ({ isOpen, onCl
       onCreated(newFlag.key);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Creation failed');
+      const message = err instanceof Error ? err.message : 'The flag could not be created. Try again.';
+      setProblems([{ field: /key/i.test(message) ? 'new-key' : undefined, message }]);
     } finally {
       setLoading(false);
     }
@@ -84,7 +96,10 @@ export const CreateFlagDialog: React.FC<CreateFlagDialogProps> = ({ isOpen, onCl
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
                 placeholder="checkout_v3_beta"
+                aria-invalid={problems.some((p) => p.field === 'new-key') || undefined}
+                aria-describedby={problems.some((p) => p.field === 'new-key') ? 'new-key-error' : undefined}
               />
+              {problems.filter((p) => p.field === 'new-key').map((p) => <span key={p.message} className="field-error" id="new-key-error">{p.message}</span>)}
               <span className="field-help">Lowercased; anything except letters, digits, _ and - becomes _.</span>
             </div>
             <div className="field">
@@ -95,7 +110,10 @@ export const CreateFlagDialog: React.FC<CreateFlagDialogProps> = ({ isOpen, onCl
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Instant checkout"
+                aria-invalid={problems.some((p) => p.field === 'new-name') || undefined}
+                aria-describedby={problems.some((p) => p.field === 'new-name') ? 'new-name-error' : undefined}
               />
+              {problems.filter((p) => p.field === 'new-name').map((p) => <span key={p.message} className="field-error" id="new-name-error">{p.message}</span>)}
             </div>
             <div className="field">
               <label className="field-label" htmlFor="new-description">Description</label>
@@ -125,7 +143,7 @@ export const CreateFlagDialog: React.FC<CreateFlagDialogProps> = ({ isOpen, onCl
                 onChange={(e) => setRolloutPercentage(parseInt(e.target.value, 10))}
               />
             </div>
-            {error && <output className="alert alert-error">{error}</output>}
+            <ErrorSummary problems={problems} />
           </div>
 
           <div className="modal-footer">
