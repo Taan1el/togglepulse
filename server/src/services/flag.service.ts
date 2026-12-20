@@ -12,7 +12,8 @@ import type {
 } from '../../../shared/types.js';
 import { FlagRepository } from '../repositories/flag.repository.js';
 import { EvaluationEngine } from './evaluation-engine.js';
-import { ValidationError, NotFoundError } from '../errors.js';
+import { ValidationError, NotFoundError, PreconditionFailedError } from '../errors.js';
+import { flagEtag, ifMatchAllows, MalformedIfMatchError } from '../http/etag.js';
 import { ENVIRONMENTS, defaultEnvironments } from '../../../shared/evaluate.js';
 import { assertWholePercent, validateCreateFlagPayload } from '../../../shared/validate.js';
 import { diffEnvironment } from '../../../shared/changes.js';
@@ -38,6 +39,22 @@ export class FlagService {
     private flagRepo: FlagRepository,
     private engine: EvaluationEngine
   ) {}
+
+  // A caller that sends If-Match only changes the flag if it still has the configuration it read.
+  // The database calls are synchronous, so nothing can change the flag between this check and the write.
+  private assertIfMatch(flag: FeatureFlag | null, ifMatch: string | undefined): void {
+    if (ifMatch === undefined) return;
+    let allowed = false;
+    try {
+      allowed = flag !== null && ifMatchAllows(ifMatch, flagEtag(flag));
+    } catch (err) {
+      if (err instanceof MalformedIfMatchError) throw new ValidationError(err.message);
+      throw err;
+    }
+    if (!allowed) {
+      throw new PreconditionFailedError('The flag changed since you read it. Fetch it again and repeat the change.');
+    }
+  }
 
   createFlag(payload: CreateFlagPayload): FeatureFlag {
     const { key: cleanKey, name: trimmedName } = validateCreateFlagPayload(payload);
@@ -81,9 +98,10 @@ export class FlagService {
     return this.flagRepo.getAllFlags();
   }
 
-  updateRollout(key: string, payload: UpdateRolloutPayload): FeatureFlag {
+  updateRollout(key: string, payload: UpdateRolloutPayload, ifMatch?: string): FeatureFlag {
     const flag = this.flagRepo.getFlagByKey(key);
     if (!flag) throw new NotFoundError(`Flag not found: ${key}`);
+    this.assertIfMatch(flag, ifMatch);
 
     if (payload.rolloutPercentage !== undefined) {
       assertWholePercent(payload.rolloutPercentage, 'rolloutPercentage');
@@ -132,11 +150,11 @@ export class FlagService {
     return this.flagRepo.getFlagByKey(key)!;
   }
 
-  toggleKillSwitch(key: string, environment = 'production', active: unknown): FeatureFlag {
+  toggleKillSwitch(key: string, environment = 'production', active: unknown, ifMatch?: string): FeatureFlag {
     return this.updateRollout(key, {
       environment,
       killSwitchActive: active as boolean,
-    });
+    }, ifMatch);
   }
 
   evaluate(
@@ -167,7 +185,8 @@ export class FlagService {
     return result;
   }
 
-  deleteFlag(key: string): boolean {
+  deleteFlag(key: string, ifMatch?: string): boolean {
+    this.assertIfMatch(this.flagRepo.getFlagByKey(key), ifMatch);
     return this.flagRepo.transaction(() => {
       const deleted = this.flagRepo.deleteFlag(key);
       if (deleted) this.flagRepo.recordChange(changeRecord(key, 'deleted', null, []));

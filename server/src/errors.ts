@@ -8,3 +8,12 @@ export class NotFoundError extends Error {
     this.name = 'NotFoundError';
   }
 }
+
+export class PreconditionFailedError extends Error {
+  code = 'PRECONDITION_FAILED' as const;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'PreconditionFailedError';
+  }
+}
