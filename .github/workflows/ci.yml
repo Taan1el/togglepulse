@@ -56,11 +56,20 @@ jobs:
           done
           test "$ok" = "1"
           grep -qi '<div id="root"' index.html
+          curl -fsS http://127.0.0.1:4000/livez | grep -q '"alive"'
+          curl -fsS http://127.0.0.1:4000/readyz | grep -q '"ready"'
+          curl -fsS http://127.0.0.1:4000/api/health | grep -q '"healthy"'
+          curl -fsSI http://127.0.0.1:4000/ | grep -qi '^content-security-policy:'
           healthy=0
-          for p in /health /api/health /healthz; do
-            if curl -fsS http://127.0.0.1:4000$p > /dev/null; then echo "health ok at $p"; healthy=1; break; fi
+          for i in $(seq 1 30); do
+            if [ "$(docker inspect --format '{{.State.Health.Status}}' togglepulse)" = "healthy" ]; then healthy=1; break; fi
+            sleep 2
           done
           test "$healthy" = "1"
+      - name: Stop the container and check it shuts down cleanly
+        run: |
+          docker stop --time 15 togglepulse
+          test "$(docker inspect --format '{{.State.ExitCode}}' togglepulse)" = "0"
       - name: Container logs
         if: always()
         run: docker logs togglepulse || true
