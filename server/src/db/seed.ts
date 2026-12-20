@@ -4,11 +4,11 @@ import { EvaluationEngine } from '../services/evaluation-engine.js';
 import { FlagService } from '../services/flag.service.js';
 import { SAMPLE_FLAGS, SAMPLE_EVALUATIONS } from '../../../shared/sample-flags.js';
 
-export function seedDatabase(db: DatabaseSync): void {
+export function seedDatabase(db: DatabaseSync, logger?: { info: (message: string) => void }): void {
   const countRow = db.prepare('SELECT COUNT(*) as count FROM feature_flags').get() as { count: number };
   if (countRow && countRow.count > 0) return;
 
-  console.log('[TogglePulse Seed] Seeding sample feature flags...');
+  logger?.info('seeding sample flags');
   const repo = new FlagRepository(db);
   const engine = new EvaluationEngine();
   const service = new FlagService(repo, engine);
@@ -24,5 +24,5 @@ export function seedDatabase(db: DatabaseSync): void {
     });
   }
 
-  console.log('[TogglePulse Seed] Seeded sample flags and evaluations.');
+  logger?.info('seeded sample flags and evaluations');
 }
