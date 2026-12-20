@@ -22,7 +22,7 @@ function limiter(limit: number, what: string): RequestHandler {
       const seconds = resetTime ? Math.ceil((resetTime.getTime() - Date.now()) / 1000) : WINDOW_MS / 1000;
       res.setHeader('Retry-After', String(Math.min(Math.max(seconds, 1), WINDOW_MS / 1000)));
       (req as Request & { log?: { warn: (...args: unknown[]) => void } }).log?.warn({ limit, what }, 'rate limit reached');
-      sendProblem(req, res, 429, 'RATE_LIMITED', `Too many ${what} requests. Wait for the Retry-After time and try again.`);
+      sendProblem(req, res, 429, 'RATE_LIMITED', `Too many ${what} requests. Try again in ${Math.min(Math.max(seconds, 1), WINDOW_MS / 1000)} seconds.`);
     },
   });
 }
