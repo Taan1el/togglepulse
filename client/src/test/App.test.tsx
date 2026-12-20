@@ -294,7 +294,14 @@ describe('TogglePulse console', () => {
     expect(within(dialog).getByLabelText('Flag key')).toHaveFocus();
 
     await user.click(within(dialog).getByRole('button', { name: 'Create flag' }));
-    expect(within(dialog).getByText('Key and name are required')).toBeInTheDocument();
+    const summary = within(dialog).getByRole('alert');
+    expect(summary).toHaveFocus();
+    expect(within(summary).getByText('There is a problem')).toBeInTheDocument();
+    expect(within(summary).getByRole('link', { name: 'Enter a flag key, for example checkout_v3_beta.' })).toHaveAttribute('href', '#new-key');
+    expect(within(summary).getByRole('link', { name: 'Enter a display name, for example Instant checkout.' })).toHaveAttribute('href', '#new-name');
+    expect(within(dialog).getByLabelText('Flag key')).toHaveAttribute('aria-invalid', 'true');
+    await user.click(within(summary).getByRole('link', { name: /flag key/ }));
+    expect(within(dialog).getByLabelText('Flag key')).toHaveFocus();
 
     await user.type(within(dialog).getByLabelText('Flag key'), 'new_banner');
     await user.type(within(dialog).getByLabelText('Display name'), 'New banner');
@@ -319,9 +326,23 @@ describe('TogglePulse console', () => {
     await user.click(screen.getByRole('button', { name: 'New flag' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New flag' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'New flag' }));
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New flag' })).toHaveFocus();
+  });
+
+  it('moves focus to the flag list heading after the selected flag is deleted, never to the page body', async () => {
+    const user = userEvent.setup();
+    installFetch();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<App />);
+    await screen.findByText('One-click checkout');
+    await user.click(await screen.findByRole('button', { name: /Delete flag/ }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /One-click checkout/ })).not.toBeInTheDocument());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Flag matrix' })));
+    expect(document.activeElement).not.toBe(document.body);
   });
 
   it('deletes the selected flag only after confirmation', async () => {

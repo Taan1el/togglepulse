@@ -154,7 +154,8 @@ describe('local switchboard', () => {
     fireEvent.keyDown(document, { key: 'Tab' }); expect(screen.getByRole('dialog')).toHaveFocus();
     fireEvent.keyDown(document, { key: 'Escape' }); expect(screen.getByRole('dialog')).toBeInTheDocument();
     rejectImport(new Error('synthetic.json: invalid flags')); await screen.findByText('synthetic.json: invalid flags');
-    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true }); expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    // The error takes focus inside the dialog, so it is read at once and the trap still holds.
+    expect(screen.getByRole('alert')).toHaveFocus(); expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
     fireEvent.keyDown(document, { key: 'Escape' }); expect(opener).toHaveFocus();
   });
 });
