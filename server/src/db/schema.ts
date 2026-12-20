@@ -1,7 +1,19 @@
 import { DatabaseSync } from 'node:sqlite';
 
-export function initializeSchema(db: DatabaseSync): void {
-  db.exec(`
+interface Migration {
+  version: number;
+  up: (db: DatabaseSync) => void;
+}
+
+// Append one entry per schema change and never edit an old one. The applied version is
+// kept in SQLite's user_version, so each step runs once, in order, inside one transaction.
+// Version 1 is the schema as it stood at 1.2.0. It is written with IF NOT EXISTS, so a
+// database made by an earlier release (user_version 0) is brought up to date and keeps its rows.
+export const MIGRATIONS: Migration[] = [
+  {
+    version: 1,
+    up: (db) => {
+      db.exec(`
     CREATE TABLE IF NOT EXISTS feature_flags (
       key TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -40,5 +52,32 @@ export function initializeSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_audits_timestamp ON evaluation_audits(timestamp);
     CREATE INDEX IF NOT EXISTS idx_changes_flag_key ON flag_changes(flag_key);
     CREATE INDEX IF NOT EXISTS idx_changes_timestamp ON flag_changes(timestamp);
-  `);
+      `);
+    },
+  },
+];
+
+export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
+
+export function schemaVersion(db: DatabaseSync): number {
+  return (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+}
+
+export function initializeSchema(db: DatabaseSync): void {
+  const current = schemaVersion(db);
+  if (current > SCHEMA_VERSION) {
+    throw new Error(`The database schema is version ${current}, newer than the version ${SCHEMA_VERSION} this release understands. Update the server before opening it.`);
+  }
+  for (const migration of MIGRATIONS) {
+    if (migration.version <= current) continue;
+    db.exec('BEGIN');
+    try {
+      migration.up(db);
+      db.exec(`PRAGMA user_version = ${migration.version}`);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
 }
