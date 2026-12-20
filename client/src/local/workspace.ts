@@ -1,3 +1,5 @@
+import { StorageWriteError } from './storageStatus';
+
 export type WorkspaceMode = 'sample' | 'workspace';
 
 const DATABASE_NAME = 'togglepulse-local';
@@ -13,7 +15,10 @@ interface WorkspaceRecord<T> {
   revision?: number;
 }
 
-export class WorkspaceConflictError extends Error {
+/** Problems this module found itself, as opposed to failures reported by the browser. */
+export class WorkspaceError extends Error {}
+
+export class WorkspaceConflictError extends WorkspaceError {
   constructor() {
     super('Workspace changed in another tab. Reload before making more changes.');
     this.name = 'WorkspaceConflictError';
@@ -47,9 +52,10 @@ function openDatabase(): Promise<IDBDatabase> {
       }
     };
     request.onerror = () => reject(request.error ?? new Error('Browser storage could not open.'));
+    // Another tab still holds an older connection open: say so, so the person can close it.
     request.onblocked = () => {
       blocked = true;
-      reject(new Error(BLOCKED_MESSAGE));
+      reject(new WorkspaceError(BLOCKED_MESSAGE));
     };
     request.onsuccess = () => {
       const database = request.result;
@@ -102,15 +108,15 @@ async function writeRecords(records: Array<{ key: string; value?: unknown }>): P
     const store = transaction.objectStore(STORE_NAME);
     let request: IDBRequest | undefined;
     transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(storageError(transaction, request, 'Browser storage write failed.'));
-    transaction.onerror = () => reject(storageError(transaction, request, 'Browser storage write failed.'));
+    transaction.onabort = () => reject(new StorageWriteError(storageError(transaction, request, 'Browser storage write failed.')));
+    transaction.onerror = () => reject(new StorageWriteError(storageError(transaction, request, 'Browser storage write failed.')));
     try {
       for (const { key, value } of records) {
         request = value === undefined ? store.delete(key) : store.put(value, key);
       }
     } catch (error: unknown) {
       transaction.abort();
-      reject(error);
+      reject(new StorageWriteError(error));
     }
   });
 }
@@ -118,7 +124,7 @@ async function writeRecords(records: Array<{ key: string; value?: unknown }>): P
 function recordRevision(record: WorkspaceRecord<unknown> | undefined): number {
   if (record?.revision === undefined) return 0;
   if (!Number.isSafeInteger(record.revision) || record.revision < 0) {
-    throw new Error('Saved browser workspace has an invalid revision.');
+    throw new WorkspaceError('Saved browser workspace has an invalid revision.');
   }
   return record.revision;
 }
@@ -126,7 +132,7 @@ function recordRevision(record: WorkspaceRecord<unknown> | undefined): number {
 function validateRecord(record: unknown): asserts record is WorkspaceRecord<unknown> | undefined {
   if (record !== undefined && (!record || typeof record !== 'object'
     || (record as WorkspaceRecord<unknown>).version !== 1 || !Object.hasOwn(record, 'data'))) {
-    throw new Error('Saved browser workspace has an unsupported format. Import a backup to recover it.');
+    throw new WorkspaceError('Saved browser workspace has an unsupported format. Import a backup to recover it.');
   }
 }
 
@@ -148,7 +154,7 @@ export function saveWorkspace<T>(data: T, options?: { mode?: WorkspaceMode; expe
     const record: WorkspaceRecord<T> = { version: 1, data: structuredClone(data) };
     const expectedRevision = options?.expectedRevision;
     if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)) {
-      throw new Error('Expected workspace revision must be a non-negative safe integer.');
+      throw new WorkspaceError('Expected workspace revision must be a non-negative safe integer.');
     }
     const mode = options?.mode;
     return serialize(async () => {
@@ -162,8 +168,10 @@ export function saveWorkspace<T>(data: T, options?: { mode?: WorkspaceMode; expe
         let failure: unknown;
         let revision = 0;
         transaction.oncomplete = () => resolve(revision);
-        transaction.onabort = () => reject(failure ?? storageError(transaction, read, 'Browser storage write failed.'));
-        transaction.onerror = () => reject(failure ?? storageError(transaction, read, 'Browser storage write failed.'));
+        // A refusal by the browser, such as a full store, becomes a StorageWriteError; this module's own checks pass through.
+        const failed = () => failure ?? new StorageWriteError(storageError(transaction, read, 'Browser storage write failed.'));
+        transaction.onabort = () => reject(failed());
+        transaction.onerror = () => reject(failed());
         read.onsuccess = () => {
           try {
             const current = read.result as WorkspaceRecord<unknown> | undefined;
@@ -171,11 +179,11 @@ export function saveWorkspace<T>(data: T, options?: { mode?: WorkspaceMode; expe
             const currentRevision = recordRevision(current);
             if (expectedRevision !== undefined && expectedRevision !== currentRevision) throw new WorkspaceConflictError();
             revision = currentRevision + 1;
-            if (!Number.isSafeInteger(revision)) throw new Error('Saved browser workspace revision limit reached.');
+            if (!Number.isSafeInteger(revision)) throw new WorkspaceError('Saved browser workspace revision limit reached.');
             store.put({ ...record, revision }, WORKSPACE_KEY);
             if (mode) store.put(mode, MODE_KEY);
           } catch (error: unknown) {
-            failure = error;
+            failure = error instanceof WorkspaceError ? error : new StorageWriteError(error);
             transaction.abort();
           }
         };
