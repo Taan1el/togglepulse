@@ -1,5 +1,5 @@
 import type { Request, RequestHandler, Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { sendProblem } from './problem.js';
 
 const WINDOW_MS = 60_000;
