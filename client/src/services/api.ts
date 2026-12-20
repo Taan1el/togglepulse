@@ -18,8 +18,9 @@ const API_BASE = `${import.meta.env.BASE_URL}api`;
 const JSON_TYPE = /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i;
 
 export async function readApiResponse<T>(res: Response, fallback: string): Promise<ApiResponse<T>> {
-  const type = res.headers.get('content-type') ?? '';
-  if (!JSON_TYPE.test(type)) throw new Error(`${fallback} (HTTP ${res.status})`);
+  // A response that names a media type must name a JSON one. Without a type, parsing decides.
+  const type = res.headers?.get('content-type');
+  if (type && !JSON_TYPE.test(type)) throw new Error(`${fallback} (HTTP ${res.status})`);
   try {
     return (await res.json()) as ApiResponse<T>;
   } catch {
