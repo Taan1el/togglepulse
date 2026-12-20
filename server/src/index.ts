@@ -1,10 +1,25 @@
 import { createApp } from './app.js';
+import { ConfigError, readConfig } from './config.js';
+import { createLogger } from './logger.js';
+import { createShutdown } from './shutdown.js';
 
-const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 4000;
+let config;
+try {
+  config = readConfig();
+} catch (err) {
+  // The logger needs a valid config, so a bad one is reported by a minimal logger.
+  const bootstrap = createLogger('error');
+  bootstrap.error({ err: err instanceof ConfigError ? err.message : err }, 'invalid configuration');
+  process.exit(1);
+}
 
-const { app } = createApp();
+const logger = createLogger(config.logLevel);
+const { app, db, lifecycle } = createApp(undefined, true, { ...config, logger });
 
-app.listen(PORT, () => {
-  console.log(`[TogglePulse Server] REST API listening on http://localhost:${PORT}`);
-  console.log(`[TogglePulse Server] Feature Flag evaluation endpoint ready at /api/flags/:key/evaluate`);
+const server = app.listen(config.port, () => {
+  logger.info({ port: config.port, trustProxy: config.trustProxy, cors: config.corsOrigins.length > 0 }, 'server started');
 });
+
+const shutdown = createShutdown({ server, database: db, lifecycle, logger, exit: (code) => process.exit(code) });
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('SIGINT', () => void shutdown('SIGINT'));
