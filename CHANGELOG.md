@@ -6,8 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-20
+
+### Added
+- `GET /livez` (the process is up) and `GET /readyz` (the database answers; 503 while shutting down). The container health check uses `/livez`, and `/api/health` stays.
+- Flag responses carry a strong `ETag` for the flag's configuration. Rollout, kill switch and delete requests accept `If-Match` and answer 412 when the flag changed; the header stays optional.
+- Rate limits on the admin routes and the bulk reads (`RATE_LIMIT_ADMIN_PER_MINUTE`, `RATE_LIMIT_BULK_PER_MINUTE`), with 429 and `Retry-After`. Evaluation is not limited.
+- JSON logs on stdout with a request id (`X-Request-Id` is accepted and echoed), credential redaction and `LOG_LEVEL`.
+- `TRUST_PROXY` (a hop count) and `CORS_ORIGINS` (exact origins) settings, checked when the server starts.
+- A graceful shutdown on SIGTERM and SIGINT, with a 10 second limit.
+- The workspace asks the browser to keep its data after the first save and says what the browser answered.
+- An error summary that takes focus and links to the fields in both create forms.
+
 ### Changed
+- Errors are `application/problem+json` with `type`, `title`, `status`, `detail` and `instance`; `success`, `code` and `error` are unchanged.
 - Creating a flag or changing a rollout through the API or the demo rejects a fractional percentage such as 0.1 with a 400, the same rule the browser workspace already applies. Flags stored with a fractional rollout by an earlier version still load and evaluate unchanged.
+- Request bodies must be `application/json` (415) and are limited per route (413). Bodies, queries and parameters are checked against closed shapes: unknown fields are rejected, and sizes are capped at the limits the browser workspace uses. A kill switch request without a boolean `active` is now a 400 instead of doing nothing.
+- CORS is off unless `CORS_ORIGINS` lists origins. Before, every origin was allowed.
+- SQLite connections set `synchronous=NORMAL` and a 5 second busy timeout, and the schema version is stored in `user_version`.
+- The Dockerfile has a `HEALTHCHECK` against `/livez`, and the container check in CI tests the probes, security headers and a clean stop.
+
+### Fixed
+- When browser storage is full or refuses a save, the change stays on screen and exportable and a message says to export a backup and free space, instead of a raw browser error.
+- After a dialog closes or a flag is deleted, focus goes to the control that opened the dialog or to the flag list instead of the page body.
+- The client reads error responses that are not JSON, such as a proxy error page, as a short message with the status.
+- The footer shows the real version instead of 1.0.0.
+
+### Security
+- Security headers on every response: HSTS, nosniff, a strict referrer policy, a Permissions-Policy that denies camera, microphone and geolocation, same-origin opener policy, no `X-Powered-By`, no-store on `/api`, and the Pages build's Content-Security-Policy.
+- Error responses carry no stack traces, SQL or file paths.
 
 ## [1.2.0] - 2026-12-12
 
