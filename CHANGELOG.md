@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Creating a flag or changing a rollout through the API or the demo rejects a fractional percentage such as 0.1 with a 400, the same rule the browser workspace already applies. Flags stored with a fractional rollout by an earlier version still load and evaluate unchanged.
+
 ## [1.2.0] - 2026-12-12
 
 ### Added

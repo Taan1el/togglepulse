@@ -44,6 +44,16 @@ describe('demoApi (in-browser data layer)', () => {
       key: 'bad', name: 'Bad', description: '', tags: [],
       environments: { production: { rolloutPercentage: 120 } },
     })).rejects.toThrow(/between 0 and 100/);
+    await expect(createFlag({
+      key: 'fraction', name: 'Fraction', description: '', tags: [],
+      environments: { staging: { rolloutPercentage: 0.1 } },
+    })).rejects.toThrow(/not a whole percent/);
+  });
+
+  it('refuses fractional rollout percentages and leaves the stored value alone', async () => {
+    await expect(updateRollout('vector_search', { environment: 'production', rolloutPercentage: 12.5 }))
+      .rejects.toThrow(/not a whole percent/);
+    expect((await fetchFlagByKey('vector_search')).environments.production.rolloutPercentage).toBe(15);
   });
 
   it('updates and clamps rollout percentages, and validates the environment', async () => {

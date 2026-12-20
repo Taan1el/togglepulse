@@ -19,6 +19,21 @@ export function normalizeFlagKey(key: string): string {
   return key.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
 }
 
+/**
+ * Rollout percentages are whole percents. A user is on when bucket < percentage and
+ * buckets are whole numbers, so 0.1 would serve exactly the users that 1 serves.
+ * The browser workspace already refuses fractions; the server and the demo do the same.
+ * Stored values written before this check are read as they are.
+ */
+export function assertWholePercent(value: unknown, where: string): asserts value is number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new ValidationError(`${where} must be a whole number between 0 and 100`);
+  }
+  if (!Number.isInteger(value)) {
+    throw new ValidationError(`${where} ${value} is not a whole percent. Buckets are whole percents, so use a whole number between 0 and 100`);
+  }
+}
+
 function validateRules(rules: unknown, environment: string): void {
   const where = `environments.${environment}.rules`;
   if (!Array.isArray(rules)) {
@@ -76,10 +91,12 @@ export function validateCreateFlagPayload(payload: CreateFlagPayload): { key: st
         }
       }
       const percentage = config.rolloutPercentage;
-      if (percentage !== undefined && (
-        typeof percentage !== 'number' || !Number.isFinite(percentage) || percentage < 0 || percentage > 100
-      )) {
-        throw new ValidationError(`environments.${environment}.rolloutPercentage must be a finite number between 0 and 100`);
+      if (percentage !== undefined) {
+        const where = `environments.${environment}.rolloutPercentage`;
+        assertWholePercent(percentage, where);
+        if (percentage < 0 || percentage > 100) {
+          throw new ValidationError(`${where} must be a whole number between 0 and 100`);
+        }
       }
       if (config.rules !== undefined) {
         validateRules(config.rules, environment);

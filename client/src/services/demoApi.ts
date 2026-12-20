@@ -14,7 +14,7 @@ import type {
   UpdateRolloutPayload,
 } from '../../../shared/types.js';
 import { ENVIRONMENTS, defaultEnvironments, evaluateFlag as evaluate } from '../../../shared/evaluate.js';
-import { validateCreateFlagPayload, ValidationError } from '../../../shared/validate.js';
+import { assertWholePercent, validateCreateFlagPayload, ValidationError } from '../../../shared/validate.js';
 import { diffEnvironment, parseChangeLimit } from '../../../shared/changes.js';
 import { SAMPLE_EVALUATIONS, SAMPLE_FLAGS } from '../../../shared/sample-flags.js';
 
@@ -121,9 +121,7 @@ export async function updateRollout(key: string, payload: UpdateRolloutPayload):
   const current = flag.environments[environment];
   const before = { ...current };
   if (payload.rolloutPercentage !== undefined) {
-    if (typeof payload.rolloutPercentage !== 'number' || !Number.isFinite(payload.rolloutPercentage)) {
-      throw new ValidationError('rolloutPercentage must be a finite number between 0 and 100');
-    }
+    assertWholePercent(payload.rolloutPercentage, 'rolloutPercentage');
     current.rolloutPercentage = Math.min(100, Math.max(0, payload.rolloutPercentage));
   }
   if (payload.enabled !== undefined) current.enabled = payload.enabled;

@@ -14,7 +14,7 @@ import { FlagRepository } from '../repositories/flag.repository.js';
 import { EvaluationEngine } from './evaluation-engine.js';
 import { ValidationError, NotFoundError } from '../errors.js';
 import { ENVIRONMENTS, defaultEnvironments } from '../../../shared/evaluate.js';
-import { validateCreateFlagPayload } from '../../../shared/validate.js';
+import { assertWholePercent, validateCreateFlagPayload } from '../../../shared/validate.js';
 import { diffEnvironment } from '../../../shared/changes.js';
 
 function changeRecord(
@@ -86,9 +86,7 @@ export class FlagService {
     if (!flag) throw new NotFoundError(`Flag not found: ${key}`);
 
     if (payload.rolloutPercentage !== undefined) {
-      if (typeof payload.rolloutPercentage !== 'number' || !Number.isFinite(payload.rolloutPercentage)) {
-        throw new ValidationError('rolloutPercentage must be a finite number between 0 and 100');
-      }
+      assertWholePercent(payload.rolloutPercentage, 'rolloutPercentage');
     }
 
     if (payload.enabled !== undefined && typeof payload.enabled !== 'boolean') {
