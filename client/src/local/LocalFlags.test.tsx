@@ -59,8 +59,11 @@ describe('local switchboard', () => {
   const twoFlags = () => { store.loadWorkspaceSnapshot.mockResolvedValue({ data: { version: 1, bucketing: 'sha256-32be-mod100', flags: ['checkout', 'search'].map(key => ({ key, name: key, description: '', tags: [], environments: defaultEnvironments() })) }, revision: 0 }); };
   const addDraftRule = async () => { await editorReady(); fireEvent.click(screen.getByRole('button', { name: 'Add rule' })); fireEvent.change(screen.getByLabelText('Attribute for rule 1'), { target: { value: 'plan' } }); };
   it('keeps an unsaved rule draft when another control saves', async () => {
+    // A save that takes a moment, as on a loaded CI machine. Controls stay disabled until it finishes, so the test waits for that, not for the call.
+    store.saveWorkspace.mockImplementation(() => new Promise(resolve => setTimeout(() => resolve(1), 100)));
     render(<LocalFlags />); await addDraftRule();
     fireEvent.click(screen.getByRole('switch', { name: 'Enabled in production' })); await waitFor(() => expect(store.saveWorkspace).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Trigger kill switch' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Trigger kill switch' })); await waitFor(() => expect(store.saveWorkspace).toHaveBeenCalledTimes(2));
     expect(screen.getByLabelText('Attribute for rule 1')).toHaveValue('plan'); expect(screen.queryByRole('dialog')).toBeNull();
   });
